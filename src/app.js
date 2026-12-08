@@ -1,6 +1,7 @@
 const express = require('express');
 const authRoutes = require('./routes/auth');
 const equipmentRoutes = require('./routes/equipment');
+const borrowRoutes = require('./routes/borrows');
 
 const app = express();
 
@@ -8,6 +9,7 @@ app.use(express.json());
 
 app.use('/auth', authRoutes);
 app.use('/equipment', equipmentRoutes);
+app.use('/borrows', borrowRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' });
