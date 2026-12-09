@@ -5,7 +5,7 @@ const pool = require('../db');
 
 const router = express.Router();
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const emailPattern = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 router.post('/register', async (req, res) => {
   const body = req.body || {};
