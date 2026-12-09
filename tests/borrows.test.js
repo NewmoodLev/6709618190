@@ -4,30 +4,36 @@ const assert = require('node:assert');
 const request = require('supertest');
 const app = require('../src/app');
 const pool = require('../src/db');
-const { resetDb, login, createMember, createEquipment, availableQty, activeBorrows, dueDate } = require('./helpers');
+const { resetDb, login, createMember, createEquipment, availableQty, activeBorrows, warmUpPool, dueDate } = require('./helpers');
 
 let adminToken;
 let member1Token;
 let member2Token;
+let server;
 
 before(async () => {
   await resetDb();
+  // one running server, so requests sent with Promise.all really overlap
+  server = app.listen(0);
   adminToken = await login('admin@lablend.local', 'admin1234');
   member1Token = await login('member1@lablend.local', 'member1234');
   member2Token = await login('member2@lablend.local', 'member1234');
 });
 
-after(() => pool.end());
+after(async () => {
+  server.close();
+  await pool.end();
+});
 
 function borrow(token, equipmentId, due) {
-  return request(app)
+  return request(server)
     .post('/borrows')
     .set('Authorization', `Bearer ${token}`)
     .send({ equipment_id: equipmentId, due_date: due });
 }
 
 function giveBack(token, borrowId) {
-  return request(app)
+  return request(server)
     .patch(`/borrows/${borrowId}/return`)
     .set('Authorization', `Bearer ${token}`);
 }
@@ -255,36 +261,38 @@ test('return without a token -> 401', async () => {
   assert.strictEqual(res.status, 401);
 });
 
-test('concurrency: 2 borrows at once when stock is 1 -> one 201, one 409, stock 0', async () => {
+test('concurrency: 10 users borrow at once when stock is 1 -> one 201, nine 409, stock 0', async () => {
   const itemId = await createEquipment('Race stock', 1);
-  const memberA = await createMember('race-a@test.com');
-  const memberB = await createMember('race-b@test.com');
+  const members = [];
+  for (let i = 1; i <= 10; i++) {
+    members.push(await createMember(`race-${i}@test.com`));
+  }
 
-  const results = await Promise.all([
-    borrow(memberA.token, itemId, dueDate(7)),
-    borrow(memberB.token, itemId, dueDate(7)),
-  ]);
+  await warmUpPool(10);
 
-  const statuses = results.map((r) => r.status).sort();
-  assert.deepStrictEqual(statuses, [201, 409]);
+  const results = await Promise.all(members.map((m) => borrow(m.token, itemId, dueDate(7))));
+
+  const statuses = results.map((r) => r.status);
+  assert.strictEqual(statuses.filter((s) => s === 201).length, 1);
+  assert.strictEqual(statuses.filter((s) => s === 409).length, 9);
   assert.strictEqual(await availableQty(itemId), 0);
 });
 
-test('concurrency: one user with 2 borrows sends 2 more at once -> only 3 unreturned', async () => {
-  const itemId = await createEquipment('Race limit', 10);
+test('concurrency: one user sends 10 borrows of different items at once -> only 3 succeed', async () => {
   const member = await createMember('race-limit@test.com');
-  await borrow(member.token, itemId, dueDate(7));
-  await borrow(member.token, itemId, dueDate(7));
+  const itemIds = [];
+  for (let i = 1; i <= 10; i++) {
+    itemIds.push(await createEquipment(`Race limit ${i}`, 1));
+  }
 
-  const results = await Promise.all([
-    borrow(member.token, itemId, dueDate(7)),
-    borrow(member.token, itemId, dueDate(7)),
-  ]);
+  await warmUpPool(10);
 
-  const statuses = results.map((r) => r.status).sort();
-  assert.deepStrictEqual(statuses, [201, 409]);
+  const results = await Promise.all(itemIds.map((id) => borrow(member.token, id, dueDate(7))));
+
+  const statuses = results.map((r) => r.status);
+  assert.strictEqual(statuses.filter((s) => s === 201).length, 3);
+  assert.strictEqual(statuses.filter((s) => s === 409).length, 7);
   assert.strictEqual(await activeBorrows(member.id), 3);
-  assert.strictEqual(await availableQty(itemId), 7);
 });
 
 test('concurrency: 2 returns of the same borrow at once -> one 200, one 409, stock +1 only', async () => {
@@ -292,6 +300,8 @@ test('concurrency: 2 returns of the same borrow at once -> one 200, one 409, sto
   const member = await createMember('race-return@test.com');
   const borrowed = await borrow(member.token, itemId, dueDate(7));
   assert.strictEqual(borrowed.status, 201);
+
+  await warmUpPool(10);
 
   const results = await Promise.all([
     giveBack(member.token, borrowed.body.id),

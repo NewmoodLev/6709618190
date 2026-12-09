@@ -52,6 +52,12 @@ async function activeBorrows(userId) {
   return result.rows[0].count;
 }
 
+// open the connections first, otherwise new connections are made one by one and the requests do not overlap
+async function warmUpPool(size) {
+  const clients = await Promise.all(Array.from({ length: size }, () => pool.connect()));
+  clients.forEach((client) => client.release());
+}
+
 function dueDate(days) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
   const date = new Date(today + 'T00:00:00Z');
@@ -59,4 +65,4 @@ function dueDate(days) {
   return date.toISOString().slice(0, 10);
 }
 
-module.exports = { resetDb, login, createMember, createEquipment, availableQty, activeBorrows, dueDate };
+module.exports = { resetDb, login, createMember, createEquipment, availableQty, activeBorrows, warmUpPool, dueDate };
