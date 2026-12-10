@@ -134,7 +134,6 @@ Each borrow and return runs in one transaction and uses row locks (`SELECT ... F
 
 - bcrypt only uses the first 72 bytes of a password.
 - A JWT cannot be cancelled before it expires. If a user's role changes in the database, the old token keeps the old role until it expires.
-- Login answers a little faster for an email that does not exist (no bcrypt compare), so the response time could show which emails are registered. The message is the same.
 - A JSON body larger than 100kb returns 500 instead of 413.
 - If `JWT_SECRET` is not set, the server still starts but login returns 500.
 - The concurrency tests send real overlapping requests, but a passing test cannot prove 100% that there is no race condition. The row locks and the CHECK constraint are what protect the data.

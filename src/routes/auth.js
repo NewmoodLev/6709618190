@@ -7,6 +7,9 @@ const router = express.Router();
 
 const emailPattern = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
+// Used when the email is not found, so login takes about the same time either way
+const dummyHash = bcrypt.hashSync('not-a-real-password', 10);
+
 router.post('/register', async (req, res) => {
   const body = req.body || {};
 
@@ -57,8 +60,8 @@ router.post('/login', async (req, res) => {
   );
   const user = result.rows[0];
 
-  const passwordOk = user && (await bcrypt.compare(password, user.password_hash));
-  if (!passwordOk) {
+  const passwordOk = await bcrypt.compare(password, user ? user.password_hash : dummyHash);
+  if (!user || !passwordOk) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
