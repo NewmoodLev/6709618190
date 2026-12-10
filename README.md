@@ -354,57 +354,62 @@ Tests use the Node.js built-in test runner (`node:test`) with `supertest`. `auth
 
 ### Test results
 
-`npm test` on 2026-12-09 (Windows 11, Node.js v24.14.0, PostgreSQL 17):
+`npm test` on 2026-12-10 (Windows 11, Node.js v24.14.0, PostgreSQL 17):
 
 ```
-✔ register succeeds -> 201, role member, no password_hash in response (383.9363ms)
-✔ case 11: register with an existing email -> 409 (99.5405ms)
-✔ case 13: register sending role admin -> 400 and no account is created (3.2749ms)
-✔ register with bad email, short password or no name -> 400 (7.0694ms)
-✔ register with a bad email domain (a@b..c, a@.b.c, a@b) -> 400 (9.1582ms)
-✔ login succeeds -> 200 and a token that expires (59.2242ms)
-✔ case 12: login with a wrong password -> 401 (57.8538ms)
-✔ login with an unknown email -> 401 with the same message as a wrong password (3.4736ms)
-✔ login without a password -> 400 (2.595ms)
-✔ case 1: borrow succeeds -> 201 and stock -1 (557.9916ms)
-✔ case 2: borrow equipment that is out of stock -> 409 and stock is not negative (4.2031ms)
-✔ POST /borrows without a token -> 401 (2.7997ms)
-✔ case 5: POST /borrows without equipment_id or with bad data -> 400 and nothing changes (14.1347ms)
-✔ case 10: due_date more than 14 days -> 400 (3.2349ms)
-✔ due_date today or in the past -> 400, exactly 1 and 14 days -> 201 (123.1846ms)
-✔ equipment that does not exist -> 404 (3.1757ms)
-✔ checks 400 before 404 (bad due_date and unknown equipment) (2.1944ms)
-✔ case 9: borrow more than 3 unreturned items -> 409 (15.5641ms)
-✔ the borrow limit also applies to admin (12.9466ms)
-✔ token of a user that no longer exists -> 401 (115.0119ms)
-✔ case 7: return succeeds -> 200 and stock +1 (123.3394ms)
-✔ case 6: return the same borrow twice -> 409 and stock does not go up twice (122.2979ms)
-✔ case 8: member returns someone else's borrow -> 403 (228.0623ms)
-✔ admin returns another user's borrow -> 200 (118.8277ms)
-✔ checks 403 before 409 (other member on a returned borrow) (233.617ms)
-✔ return with a borrow id that does not exist -> 404 (2.0707ms)
-✔ return with a malformed id -> 400 (2.4224ms)
-✔ return without a token -> 401 (2.4217ms)
-✔ concurrency: 10 users borrow at once when stock is 1 -> one 201, nine 409, stock 0 (1318.0456ms)
-✔ concurrency: one user sends 10 borrows of different items at once -> only 3 succeed (156.1355ms)
-✔ concurrency: 2 returns of the same borrow at once -> one 200, one 409, stock +1 only (127.4324ms)
-✔ case 3: no token on a protected endpoint -> 401 (398.8295ms)
-✔ invalid, expired or forged token -> 401 (10.7671ms)
-✔ list all equipment -> 200 (4.5686ms)
-✔ filter by category and available=true together (5.0305ms)
-✔ invalid available value -> 400 (5.1491ms)
-✔ case 4: member calls POST /equipment -> 403 and nothing is added (12.0318ms)
-✔ POST /equipment without a token -> 401 (5.6571ms)
-✔ admin with invalid body -> 400 (13.6295ms)
-✔ admin adds equipment -> 201 and available_qty starts at total_qty (9.1269ms)
-ℹ tests 40
+✔ register succeeds -> 201, role member, no password_hash in response (552.4818ms)
+✔ case 11: register with an existing email -> 409 (116.2149ms)
+✔ case 13: register sending role admin -> 400 and no account is created (3.8711ms)
+✔ register with bad email, short password or no name -> 400 (9.7351ms)
+✔ register with a bad email domain (a@b..c, a@.b.c, a@b) -> 400 (12.2092ms)
+✔ login succeeds -> 200 and a token that expires (59.5279ms)
+✔ case 12: login with a wrong password -> 401 (56.2064ms)
+✔ login with an unknown email -> 401 with the same message as a wrong password (56.6302ms)
+✔ login without a password -> 400 (2.9836ms)
+✔ login with a body larger than 100kb -> 413 (5.814ms)
+✔ more than 10 failed logins -> 429, even with the right password (408.9181ms)
+✔ case 1: borrow succeeds -> 201 and stock -1 (445.9233ms)
+✔ case 2: borrow equipment that is out of stock -> 409 and stock is not negative (5.5442ms)
+✔ POST /borrows without a token -> 401 (2.9914ms)
+✔ case 5: POST /borrows without equipment_id or with bad data -> 400 and nothing changes (16.0303ms)
+✔ case 10: due_date more than 14 days -> 400 (3.3561ms)
+✔ due_date today or in the past -> 400, exactly 1 and 14 days -> 201 (124.9668ms)
+✔ equipment that does not exist -> 404 (2.9589ms)
+✔ checks 400 before 404 (bad due_date and unknown equipment) (2.342ms)
+✔ case 9: borrow more than 3 unreturned items -> 409 (22.5294ms)
+✔ the borrow limit also applies to admin (16.7551ms)
+✔ token of a user that no longer exists -> 401 (116.0668ms)
+✔ case 7: return succeeds -> 200 and stock +1 (121.7753ms)
+✔ case 6: return the same borrow twice -> 409 and stock does not go up twice (121.2578ms)
+✔ case 8: member returns someone else's borrow -> 403 (230.7362ms)
+✔ admin returns another user's borrow -> 200 (119.6301ms)
+✔ checks 403 before 409 (other member on a returned borrow) (228.0209ms)
+✔ return with a borrow id that does not exist -> 404 (1.9949ms)
+✔ return with a malformed id -> 400 (3.5713ms)
+✔ return without a token -> 401 (2.1219ms)
+✔ concurrency: 10 users borrow at once when stock is 1 -> one 201, nine 409, stock 0 (1306.0748ms)
+✔ concurrency: one user sends 10 borrows of different items at once -> only 3 succeed (152.5078ms)
+✔ concurrency: 2 returns of the same borrow at once -> one 200, one 409, stock +1 only (121.3288ms)
+✔ case 3: no token on a protected endpoint -> 401 (386.3804ms)
+✔ invalid, expired or forged token -> 401 (10.1272ms)
+✔ list all equipment -> 200 (4.7059ms)
+✔ response does not have the x-powered-by header (3.6817ms)
+✔ filter by category and available=true together (6.246ms)
+✔ invalid available value -> 400 (3.8689ms)
+✔ case 4: member calls POST /equipment -> 403 and nothing is added (4.5163ms)
+✔ POST /equipment without a token -> 401 (2.4491ms)
+✔ admin with invalid body -> 400 (8.6485ms)
+✔ admin adds equipment -> 201 and available_qty starts at total_qty (4.3018ms)
+✔ token of a user that no longer exists -> GET /equipment 401 (123.8864ms)
+✔ role changed to admin in the DB -> the same token can POST /equipment (201) (116.2341ms)
+ℹ tests 45
 ℹ suites 0
-ℹ pass 40
+ℹ pass 45
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 5505.5852
+ℹ duration_ms 6431.8549
 ```
 
 ## AI use
