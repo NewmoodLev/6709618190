@@ -134,7 +134,6 @@ Each borrow and return runs in one transaction and uses row locks (`SELECT ... F
 
 - bcrypt only uses the first 72 bytes of a password.
 - A JWT cannot be cancelled before it expires. If a user's role changes in the database, the old token keeps the old role until it expires.
-- A JSON body larger than 100kb returns 500 instead of 413.
 - If `JWT_SECRET` is not set, the server still starts but login returns 500.
 - The concurrency tests send real overlapping requests, but a passing test cannot prove 100% that there is no race condition. The row locks and the CHECK constraint are what protect the data.
 
@@ -188,7 +187,7 @@ Every error response has the form `{ "error": "message" }`.
 | POST | /borrows | member, admin | 201 | 400, 401, 404, 409 |
 | PATCH | /borrows/:id/return | owner or admin | 200 | 400, 401, 403, 404, 409 |
 
-Any other path returns `404 { "error": "Not found" }`. A body that is not valid JSON returns `400 { "error": "Invalid JSON body" }`. Server errors return `500 { "error": "Internal server error" }` without a stack trace.
+Any other path returns `404 { "error": "Not found" }`. A body that is not valid JSON returns `400 { "error": "Invalid JSON body" }`. A JSON body larger than 100kb returns `413 { "error": "Request body too large" }`. Server errors return `500 { "error": "Internal server error" }` without a stack trace.
 
 ### POST /auth/register
 

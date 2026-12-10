@@ -106,3 +106,12 @@ test('login without a password -> 400', async () => {
 
   assert.strictEqual(res.status, 400);
 });
+
+test('login with a body larger than 100kb -> 413', async () => {
+  const body = { email: 'member1@lablend.local', password: 'a'.repeat(101 * 1024) };
+
+  const res = await request(app).post('/auth/login').send(body);
+
+  assert.strictEqual(res.status, 413);
+  assert.strictEqual(res.body.error, 'Request body too large');
+});
