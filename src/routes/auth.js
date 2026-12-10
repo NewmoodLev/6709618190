@@ -45,7 +45,7 @@ router.post('/register', async (req, res) => {
       `INSERT INTO users (email, password_hash, name, role)
        VALUES ($1, $2, $3, 'member')
        RETURNING id, email, name, role, created_at`,
-      [email.trim().toLowerCase(), passwordHash, name.trim()]
+      [email.trim(), passwordHash, name.trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -65,7 +65,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 
   const result = await pool.query(
     'SELECT id, role, password_hash FROM users WHERE email = $1',
-    [email.trim().toLowerCase()]
+    [email.trim()]
   );
   const user = result.rows[0];
 
