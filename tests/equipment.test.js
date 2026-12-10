@@ -5,7 +5,7 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../src/app');
 const pool = require('../src/db');
-const { resetDb, login } = require('./helpers');
+const { resetDb, login, createMember } = require('./helpers');
 
 let adminToken;
 let memberToken;
@@ -43,6 +43,13 @@ test('list all equipment -> 200', async () => {
 
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.length, 5);
+});
+
+test('response does not have the x-powered-by header', async () => {
+  const res = await request(app).get('/equipment').set('Authorization', `Bearer ${memberToken}`);
+
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers['x-powered-by'], undefined);
 });
 
 test('filter by category and available=true together', async () => {
@@ -104,4 +111,29 @@ test('admin adds equipment -> 201 and available_qty starts at total_qty', async 
 
   const db = await pool.query('SELECT total_qty, available_qty FROM equipment WHERE id = $1', [res.body.id]);
   assert.deepStrictEqual(db.rows[0], { total_qty: 6, available_qty: 6 });
+});
+
+test('token of a user that no longer exists -> GET /equipment 401', async () => {
+  const member = await createMember('deleted-eq@test.com');
+  await pool.query('DELETE FROM users WHERE id = $1', [member.id]);
+
+  const res = await request(app).get('/equipment').set('Authorization', `Bearer ${member.token}`);
+
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.error, 'Invalid or expired token');
+});
+
+test('role changed to admin in the DB -> the same token can POST /equipment (201)', async () => {
+  const member = await createMember('promoted@test.com');
+  await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [member.id]);
+
+  const res = await request(app)
+    .post('/equipment')
+    .set('Authorization', `Bearer ${member.token}`)
+    .send({ name: 'Logic Analyzer', category: 'measurement', total_qty: 2 });
+
+  assert.strictEqual(res.status, 201);
+
+  const db = await pool.query('SELECT id FROM equipment WHERE id = $1', [res.body.id]);
+  assert.strictEqual(db.rows.length, 1);
 });

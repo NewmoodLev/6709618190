@@ -53,7 +53,7 @@ Built with Node.js, Express 5 and PostgreSQL.
    npm start       # normal start
    ```
 
-   The API runs on `http://localhost:3000` (or the `PORT` in `.env`).
+   The API runs on `http://localhost:3000` (or the `PORT` in `.env`). If `JWT_SECRET` or `DATABASE_URL` is not set, the server does not start and prints which variable is missing.
 
 6. Run the tests
 
@@ -114,13 +114,15 @@ AI_DISCLOSURE.md         how AI was used
 - **due_date format:** `YYYY-MM-DD` only (e.g. `2026-12-15`). Other formats or dates that do not exist (e.g. `2026-02-30`) return 400.
 - **Counting days:** calendar days in Thai time (`Asia/Bangkok`, UTC+7). The borrow date is today in Bangkok time. `due_date` must be 1 to 14 days after today, so today or earlier is 400, today + 14 is allowed, today + 15 is 400.
 - **Register with `role`:** if the body contains a `role` field (any value), the API returns **400** and no account is created. New accounts are always `member`.
-- **Check order:** 401 -> 400 -> 404 -> 403 -> 409, as in the brief. One exception: on POST /borrows, a valid token of a user that no longer exists (e.g. after `db:reset`) is found inside the transaction, after the body is validated. So with a bad body this case gets 400, and with a good body it gets 401.
+- **Check order:** 401 -> 400 -> 404 -> 403 -> 409, as in the brief.
 - **Two 409 cases at once:** when borrowing, out of stock is checked before the 3 item limit (the same order as in the business rules). Both return 409 with a different error message.
 - **Borrow limit:** at most 3 records with status `borrowed` per user. It applies to admin too.
-- **Token:** JWT (HS256) with `id` and `role`. Lifetime is `JWT_EXPIRES_IN` (default `1h`). A token of a user that no longer exists in the database gets 401 on POST /borrows.
+- **Token:** JWT (HS256) with `id` and `role`. Lifetime is `JWT_EXPIRES_IN` (default `1h`). On every protected request `requireAuth` reads the user from the database: a token of a user that no longer exists gets 401, and the role from the database is used (not the role in the token), so a role change works right away.
 - **GET /equipment filters:** `available=true` means `available_qty > 0`, `available=false` means `available_qty = 0`, any other value is 400. With more than one filter, all of them must match.
 - **Email:** trimmed and changed to lower case on register and login, so `Member1@LabLend.local` is the same account as `member1@lablend.local` (register gets 409, login works). Format check: `/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/` and max 255 characters. The domain must have at least one dot and no empty parts, so `a@b`, `a@b..c` and `a@.b.c` are 400. A full RFC 5322 check is not done; this follows the OWASP advice to do a simple format check with a length limit.
 - **Login:** a wrong email and a wrong password return the same message.
+- **Login rate limit:** at most 10 failed logins (a 400 or 401 response from POST /auth/login) per 15 minutes per IP. Successful logins are not counted. After that, every login from that IP, even with the right password, gets 429 until the 15 minutes are over. The count is kept in memory, so restarting the server resets it. Only POST /auth/login is limited.
+- **Response headers:** the `X-Powered-By: Express` header is turned off (`app.disable('x-powered-by')`), so responses do not show which framework the API uses.
 
 ## Concurrent requests
 
@@ -133,10 +135,8 @@ Each borrow and return runs in one transaction and uses row locks (`SELECT ... F
 ## Known limitations
 
 - bcrypt only uses the first 72 bytes of a password.
-- A JWT cannot be cancelled before it expires. If a user's role changes in the database, the old token keeps the old role until it expires.
-- Login answers a little faster for an email that does not exist (no bcrypt compare), so the response time could show which emails are registered. The message is the same.
-- A JSON body larger than 100kb returns 500 instead of 413.
-- If `JWT_SECRET` is not set, the server still starts but login returns 500.
+- There is no logout: a token stays valid until it expires, unless the user is deleted.
+- The login rate limit counts by IP in the memory of one server. With more than one server each one counts on its own (a shared store such as Redis would be needed), and behind a proxy Express must be told to trust it (`app.set('trust proxy', ...)`), otherwise every user is seen as the proxy's IP.
 - The concurrency tests send real overlapping requests, but a passing test cannot prove 100% that there is no race condition. The row locks and the CHECK constraint are what protect the data.
 
 ## ER Diagram
@@ -183,13 +183,13 @@ Every error response has the form `{ "error": "message" }`.
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
 | POST | /auth/register | anyone | 201 | 400, 409 |
-| POST | /auth/login | anyone | 200 | 400, 401 |
+| POST | /auth/login | anyone | 200 | 400, 401, 429 |
 | GET | /equipment | logged in | 200 | 400, 401 |
 | POST | /equipment | admin | 201 | 400, 401, 403 |
 | POST | /borrows | member, admin | 201 | 400, 401, 404, 409 |
 | PATCH | /borrows/:id/return | owner or admin | 200 | 400, 401, 403, 404, 409 |
 
-Any other path returns `404 { "error": "Not found" }`. A body that is not valid JSON returns `400 { "error": "Invalid JSON body" }`. Server errors return `500 { "error": "Internal server error" }` without a stack trace.
+Any other path returns `404 { "error": "Not found" }`. A body that is not valid JSON returns `400 { "error": "Invalid JSON body" }`. A JSON body larger than 100kb returns `413 { "error": "Request body too large" }`. Server errors return `500 { "error": "Internal server error" }` without a stack trace. On every protected endpoint, a token of a user that no longer exists gets `401 { "error": "Invalid or expired token" }`.
 
 ### POST /auth/register
 
@@ -231,6 +231,7 @@ Response 200
 |---|---|---|
 | 400 | email or password missing | `Email and password are required` |
 | 401 | wrong email or wrong password | `Invalid email or password` |
+| 429 | more than 10 failed logins from the same IP in 15 minutes | `Too many login attempts, try again later` |
 
 ### GET /equipment
 
@@ -329,6 +330,7 @@ Tests use the Node.js built-in test runner (`node:test`) with `supertest`. `auth
 - Each test checks the status code, the response body and the data in the database (e.g. `available_qty` and `borrow_records` after borrow and return).
 - Most borrow and return tests make their own user (`createMember`) and equipment (`createEquipment`). Case 1, case 2, case 9 and the admin limit test use the seed accounts and equipment, but each of them uses a different user or item, so they do not affect each other.
 - `due_date` is calculated from today in Bangkok time, so the tests do not break on another day.
+- The rate limit test is the last test in `auth.test.js`. Each test file runs in its own process, so the in-memory login counter starts from zero in every file and every run.
 - Concurrency tests send requests at the same time with `Promise.all` to one running server, after opening the DB connections first, so the requests really overlap:
   - 10 users borrow an item with stock 1: one 201, nine 409, stock 0
   - one user sends 10 borrows of different items: only 3 succeed
@@ -355,57 +357,62 @@ Tests use the Node.js built-in test runner (`node:test`) with `supertest`. `auth
 
 ### Test results
 
-`npm test` on 2026-12-09 (Windows 11, Node.js v24.14.0, PostgreSQL 17):
+`npm test` on 2026-12-10 (Windows 11, Node.js v24.14.0, PostgreSQL 17):
 
 ```
-✔ register succeeds -> 201, role member, no password_hash in response (383.9363ms)
-✔ case 11: register with an existing email -> 409 (99.5405ms)
-✔ case 13: register sending role admin -> 400 and no account is created (3.2749ms)
-✔ register with bad email, short password or no name -> 400 (7.0694ms)
-✔ register with a bad email domain (a@b..c, a@.b.c, a@b) -> 400 (9.1582ms)
-✔ login succeeds -> 200 and a token that expires (59.2242ms)
-✔ case 12: login with a wrong password -> 401 (57.8538ms)
-✔ login with an unknown email -> 401 with the same message as a wrong password (3.4736ms)
-✔ login without a password -> 400 (2.595ms)
-✔ case 1: borrow succeeds -> 201 and stock -1 (557.9916ms)
-✔ case 2: borrow equipment that is out of stock -> 409 and stock is not negative (4.2031ms)
-✔ POST /borrows without a token -> 401 (2.7997ms)
-✔ case 5: POST /borrows without equipment_id or with bad data -> 400 and nothing changes (14.1347ms)
-✔ case 10: due_date more than 14 days -> 400 (3.2349ms)
-✔ due_date today or in the past -> 400, exactly 1 and 14 days -> 201 (123.1846ms)
-✔ equipment that does not exist -> 404 (3.1757ms)
-✔ checks 400 before 404 (bad due_date and unknown equipment) (2.1944ms)
-✔ case 9: borrow more than 3 unreturned items -> 409 (15.5641ms)
-✔ the borrow limit also applies to admin (12.9466ms)
-✔ token of a user that no longer exists -> 401 (115.0119ms)
-✔ case 7: return succeeds -> 200 and stock +1 (123.3394ms)
-✔ case 6: return the same borrow twice -> 409 and stock does not go up twice (122.2979ms)
-✔ case 8: member returns someone else's borrow -> 403 (228.0623ms)
-✔ admin returns another user's borrow -> 200 (118.8277ms)
-✔ checks 403 before 409 (other member on a returned borrow) (233.617ms)
-✔ return with a borrow id that does not exist -> 404 (2.0707ms)
-✔ return with a malformed id -> 400 (2.4224ms)
-✔ return without a token -> 401 (2.4217ms)
-✔ concurrency: 10 users borrow at once when stock is 1 -> one 201, nine 409, stock 0 (1318.0456ms)
-✔ concurrency: one user sends 10 borrows of different items at once -> only 3 succeed (156.1355ms)
-✔ concurrency: 2 returns of the same borrow at once -> one 200, one 409, stock +1 only (127.4324ms)
-✔ case 3: no token on a protected endpoint -> 401 (398.8295ms)
-✔ invalid, expired or forged token -> 401 (10.7671ms)
-✔ list all equipment -> 200 (4.5686ms)
-✔ filter by category and available=true together (5.0305ms)
-✔ invalid available value -> 400 (5.1491ms)
-✔ case 4: member calls POST /equipment -> 403 and nothing is added (12.0318ms)
-✔ POST /equipment without a token -> 401 (5.6571ms)
-✔ admin with invalid body -> 400 (13.6295ms)
-✔ admin adds equipment -> 201 and available_qty starts at total_qty (9.1269ms)
-ℹ tests 40
+✔ register succeeds -> 201, role member, no password_hash in response (552.4818ms)
+✔ case 11: register with an existing email -> 409 (116.2149ms)
+✔ case 13: register sending role admin -> 400 and no account is created (3.8711ms)
+✔ register with bad email, short password or no name -> 400 (9.7351ms)
+✔ register with a bad email domain (a@b..c, a@.b.c, a@b) -> 400 (12.2092ms)
+✔ login succeeds -> 200 and a token that expires (59.5279ms)
+✔ case 12: login with a wrong password -> 401 (56.2064ms)
+✔ login with an unknown email -> 401 with the same message as a wrong password (56.6302ms)
+✔ login without a password -> 400 (2.9836ms)
+✔ login with a body larger than 100kb -> 413 (5.814ms)
+✔ more than 10 failed logins -> 429, even with the right password (408.9181ms)
+✔ case 1: borrow succeeds -> 201 and stock -1 (445.9233ms)
+✔ case 2: borrow equipment that is out of stock -> 409 and stock is not negative (5.5442ms)
+✔ POST /borrows without a token -> 401 (2.9914ms)
+✔ case 5: POST /borrows without equipment_id or with bad data -> 400 and nothing changes (16.0303ms)
+✔ case 10: due_date more than 14 days -> 400 (3.3561ms)
+✔ due_date today or in the past -> 400, exactly 1 and 14 days -> 201 (124.9668ms)
+✔ equipment that does not exist -> 404 (2.9589ms)
+✔ checks 400 before 404 (bad due_date and unknown equipment) (2.342ms)
+✔ case 9: borrow more than 3 unreturned items -> 409 (22.5294ms)
+✔ the borrow limit also applies to admin (16.7551ms)
+✔ token of a user that no longer exists -> 401 (116.0668ms)
+✔ case 7: return succeeds -> 200 and stock +1 (121.7753ms)
+✔ case 6: return the same borrow twice -> 409 and stock does not go up twice (121.2578ms)
+✔ case 8: member returns someone else's borrow -> 403 (230.7362ms)
+✔ admin returns another user's borrow -> 200 (119.6301ms)
+✔ checks 403 before 409 (other member on a returned borrow) (228.0209ms)
+✔ return with a borrow id that does not exist -> 404 (1.9949ms)
+✔ return with a malformed id -> 400 (3.5713ms)
+✔ return without a token -> 401 (2.1219ms)
+✔ concurrency: 10 users borrow at once when stock is 1 -> one 201, nine 409, stock 0 (1306.0748ms)
+✔ concurrency: one user sends 10 borrows of different items at once -> only 3 succeed (152.5078ms)
+✔ concurrency: 2 returns of the same borrow at once -> one 200, one 409, stock +1 only (121.3288ms)
+✔ case 3: no token on a protected endpoint -> 401 (386.3804ms)
+✔ invalid, expired or forged token -> 401 (10.1272ms)
+✔ list all equipment -> 200 (4.7059ms)
+✔ response does not have the x-powered-by header (3.6817ms)
+✔ filter by category and available=true together (6.246ms)
+✔ invalid available value -> 400 (3.8689ms)
+✔ case 4: member calls POST /equipment -> 403 and nothing is added (4.5163ms)
+✔ POST /equipment without a token -> 401 (2.4491ms)
+✔ admin with invalid body -> 400 (8.6485ms)
+✔ admin adds equipment -> 201 and available_qty starts at total_qty (4.3018ms)
+✔ token of a user that no longer exists -> GET /equipment 401 (123.8864ms)
+✔ role changed to admin in the DB -> the same token can POST /equipment (201) (116.2341ms)
+ℹ tests 45
 ℹ suites 0
-ℹ pass 40
+ℹ pass 45
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 5505.5852
+ℹ duration_ms 6431.8549
 ```
 
 ## AI use
