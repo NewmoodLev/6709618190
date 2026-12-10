@@ -114,10 +114,10 @@ AI_DISCLOSURE.md         how AI was used
 - **due_date format:** `YYYY-MM-DD` only (e.g. `2026-12-15`). Other formats or dates that do not exist (e.g. `2026-02-30`) return 400.
 - **Counting days:** calendar days in Thai time (`Asia/Bangkok`, UTC+7). The borrow date is today in Bangkok time. `due_date` must be 1 to 14 days after today, so today or earlier is 400, today + 14 is allowed, today + 15 is 400.
 - **Register with `role`:** if the body contains a `role` field (any value), the API returns **400** and no account is created. New accounts are always `member`.
-- **Check order:** 401 -> 400 -> 404 -> 403 -> 409, as in the brief. One exception: on POST /borrows, a valid token of a user that no longer exists (e.g. after `db:reset`) is found inside the transaction, after the body is validated. So with a bad body this case gets 400, and with a good body it gets 401.
+- **Check order:** 401 -> 400 -> 404 -> 403 -> 409, as in the brief.
 - **Two 409 cases at once:** when borrowing, out of stock is checked before the 3 item limit (the same order as in the business rules). Both return 409 with a different error message.
 - **Borrow limit:** at most 3 records with status `borrowed` per user. It applies to admin too.
-- **Token:** JWT (HS256) with `id` and `role`. Lifetime is `JWT_EXPIRES_IN` (default `1h`). A token of a user that no longer exists in the database gets 401 on POST /borrows.
+- **Token:** JWT (HS256) with `id` and `role`. Lifetime is `JWT_EXPIRES_IN` (default `1h`). On every protected request `requireAuth` reads the user from the database: a token of a user that no longer exists gets 401, and the role from the database is used (not the role in the token), so a role change works right away.
 - **GET /equipment filters:** `available=true` means `available_qty > 0`, `available=false` means `available_qty = 0`, any other value is 400. With more than one filter, all of them must match.
 - **Email:** trimmed and changed to lower case on register and login, so `Member1@LabLend.local` is the same account as `member1@lablend.local` (register gets 409, login works). Format check: `/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/` and max 255 characters. The domain must have at least one dot and no empty parts, so `a@b`, `a@b..c` and `a@.b.c` are 400. A full RFC 5322 check is not done; this follows the OWASP advice to do a simple format check with a length limit.
 - **Login:** a wrong email and a wrong password return the same message.
@@ -133,7 +133,7 @@ Each borrow and return runs in one transaction and uses row locks (`SELECT ... F
 ## Known limitations
 
 - bcrypt only uses the first 72 bytes of a password.
-- A JWT cannot be cancelled before it expires. If a user's role changes in the database, the old token keeps the old role until it expires.
+- There is no logout: a token stays valid until it expires, unless the user is deleted.
 - If `JWT_SECRET` is not set, the server still starts but login returns 500.
 - The concurrency tests send real overlapping requests, but a passing test cannot prove 100% that there is no race condition. The row locks and the CHECK constraint are what protect the data.
 
