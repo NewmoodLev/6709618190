@@ -45,6 +45,13 @@ test('list all equipment -> 200', async () => {
   assert.strictEqual(res.body.length, 5);
 });
 
+test('response does not have the x-powered-by header', async () => {
+  const res = await request(app).get('/equipment').set('Authorization', `Bearer ${memberToken}`);
+
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers['x-powered-by'], undefined);
+});
+
 test('filter by category and available=true together', async () => {
   await pool.query("UPDATE equipment SET available_qty = 0 WHERE name = 'Oscilloscope'");
 

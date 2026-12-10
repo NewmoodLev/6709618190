@@ -4,6 +4,7 @@ const equipmentRoutes = require('./routes/equipment');
 const borrowRoutes = require('./routes/borrows');
 
 const app = express();
+app.disable('x-powered-by');
 
 app.use(express.json());
 
