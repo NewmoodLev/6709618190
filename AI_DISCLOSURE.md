@@ -36,6 +36,7 @@
 | 15 | "เพิ่ม rate limit เฉพาะ /auth/login ด้วย express-rate-limit นับเฉพาะครั้งที่ไม่สำเร็จ ไม่เกิน 10 ครั้งต่อ 15 นาทีต่อ IP" | ติดตั้ง `express-rate-limit`, ใส่ limiter ที่เส้น login, เทสต์ 429 (วางเป็นเทสต์สุดท้าย) และเขียนกฎใน README | ใช้ตามนั้น (commit `1025d9e`) ผมกำหนดเองว่าต้องไม่ทำให้เทสต์เดิมที่ login ผิดหลายครั้งพัง |
 | 16 | "ช่วยแก้ src/server.js ให้เช็ค JWT_SECRET และ DATABASE_URL ก่อน listen ถ้าไม่มีให้บอกว่าขาดตัวไหนแล้ว process.exit(1)" | โค้ดเช็คก่อน `require('./app')` และลบข้อนี้ออกจาก Known limitations | ใช้ตามนั้น (commit `dfb70ad`) |
 | 17 | "ทำไมใช้ SELECT ... FOR UPDATE ไม่ใช้ UPDATE ... WHERE available_qty > 0" (และถามสั้นๆ ว่าทำไม `DROP TABLE IF EXISTS` อยู่ตอนเริ่ม schema) | คำอธิบาย: ทั้งสองวิธีกัน race ได้ แต่ `UPDATE` แบบมีเงื่อนไขบอกไม่ได้ว่าล้มเพราะไม่มีอุปกรณ์ (404) หรือ stock หมด (409) และฝั่งคืนก็ต้อง SELECT ก่อนเพื่อแยก 404/403/409 ข้อเสียคือใช้ query มากกว่าและถือ lock นานกว่าเล็กน้อย | ใช้เพื่อทำความเข้าใจและเตรียมตอบคำถาม ไม่ได้แก้โค้ด |
+| 18 | "ทำไม `Member1@LabLend.local` login ได้ 200" และ "email ปกติแยกตัวพิมพ์ใหญ่เล็กอยู่แล้ว" | คำอธิบาย: โค้ดแปลง email เป็นตัวพิมพ์เล็กด้วย `toLowerCase()` ทั้งตอน register และ login ซึ่ง AI ใส่เพิ่มเอง และเสนอ 2 ทาง (เก็บไว้ หรือเอาออก) โดย AI แนะนำให้เก็บไว้ | ผมเลือกเอาออก เพราะส่วนหน้า @ แยกตัวพิมพ์ได้ตาม RFC 5321 แล้วสั่งให้ AI แก้ (commit `7112e64`): ใน `src/routes/auth.js` เหลือแค่ `email.trim()` และแก้ข้อ Email ใน README Assumptions ผมตรวจ diff ที่แก้เองก่อน commit |
 
 ## ตรวจสอบผลจาก AI อย่างไร
 
@@ -47,6 +48,7 @@
 - ลบ `FOR UPDATE` ออกเอง รันเทสต์แล้วเห็นเทสต์ concurrency fail จากนั้นใส่กลับ
 - แก้โค้ด 401 ใน `src/routes/borrows.js` เอง แล้วให้ AI ตรวจ
 - แถว #14: ลองใช้ `src/middleware/auth.js` เวอร์ชันก่อนแก้ (`git checkout 17ee151 -- src/middleware/auth.js`) แล้วรัน `npm test` เทสต์ใหม่ fail 2 ตัวตามที่คาด (user ที่ถูกลบได้ 200 แทน 401, เปลี่ยน role เป็น admin แล้วได้ 403 แทน 201) จากนั้นใส่โค้ดปัจจุบันกลับและรันผ่านครบ
+- แถว #18: ตรวจโค้ดที่แก้ใน `src/routes/auth.js` และ README เอง แล้วทดสอบใน Postman: login `member1@lablend.local` → 200, `Member1@LabLend.local` → 401
 - รัน `npm test` ทุกครั้งหลังแก้ เทสต์ผ่านทั้งหมด (ผลอยู่ใน README หัวข้อ "Test results")
 
 สิ่งที่ AI ทำ:
@@ -59,4 +61,5 @@
 - แถว #11: ลองรัน Express app เปล่าแยกต่างหาก ยืนยันว่า Express ส่ง header `x-powered-by` เป็นค่าเริ่มต้น เทสต์ใหม่จึงจับปัญหาได้จริง
 - หลังเพิ่ม rate limit (แถว #15) รัน `npm test` 4 รอบ ผ่านทุกรอบ
 - ลองเปิด server โดยใช้ `.env` ปลอมในโฟลเดอร์แยก (แถว #16): ไม่มี `JWT_SECRET` → ไม่เปิดและบอกว่าขาดตัวไหน (exit code 1), ใช้ `.env` จริง → เปิดได้ปกติ
+- แถว #18: รัน `npm test` ผ่าน 45/45 และลองเรียก API ตรง: register `Member1@LabLend.local` → 201 (เก็บตามที่ส่งมา), register ซ้ำ → 409
 - นำผล `npm test` ที่ผมรันเองไปแทนในหัวข้อ "Test results" ของ README (2 ครั้ง: 40 tests และ 45 tests)
