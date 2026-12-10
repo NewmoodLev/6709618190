@@ -5,10 +5,10 @@
 - Claude Code (ส่วนขยายของ VS Code) โมเดล Claude Opus 5.5 (Anthropic)
 
 ## ใช้ AI อย่างไร
-- ใช้ AI เฉพาะงานที่ระบุในเอกสารนี้
-- ตอนเริ่มโปรเจกต์ ใช้ AI ช่วยวางแผนงานและเสนอแนวทางการทำ schema, seed, auth/equipment และ concurrency (แถว #0) ส่วน ER diagram ผมตรวจสอบและแก้ไขเอง
-- โค้ดใน `src/` ผมเขียนเอง แล้วให้ AI ตรวจ logic และปรับจุดที่ผิดปกติ (แถว #10)
-- หลังจากนั้น ส่วนใหญ่ AI อ่านโค้ด อธิบาย และเสนอวิธีแก้ใน chat
+- ตอนเริ่มโปรเจกต์ ใช้ AI ช่วยวางแผนงานและเสนอแนวทางการทำ schema, seed, auth/equipment และ concurrency (แถว #0)
+- โค้ดส่วนใหญ่ใน `src/`, `db/`, `tests/` รวมถึง ER diagram และ README ให้ AI เขียนตามแนวทางที่ผมเลือก เช่น Express, bcrypt, ส่ง `role` ตอน register ตอบ 400, `due_date` แบบ `YYYY-MM-DD` นับวันตามเวลาไทย, ใช้ `SELECT ... FOR UPDATE` (แถว #10)
+- ผมอ่านโค้ดที่ AI เขียนเอง ตรวจผล และแก้บางส่วนเอง เช่น เช็ค user ที่ถูกลบแล้วให้ตอบ 401 แทน 500, เพิ่ม `pool.on('error')` ใน `src/db.js`
+- จุดที่สงสัย ให้ AI ตรวจและแนะนำทางเลือกอื่นที่อาจดีกว่า เช่น regex ของ email, argon2 กับ bcrypt, โครงสร้างเทสต์ และเทสต์ concurrency (แถว #1–#7) แล้วผมเลือกเองว่าจะใช้ทางไหน
 - ส่วนที่ AI แก้ไฟล์ให้ ผมเป็นคนเลือกวิธีแก้และสั่งเอง แล้วตรวจผลก่อน commit
 - ผมเป็นคนตัดสินใจว่าจะแก้อะไร และ commit ทุกครั้งเอง
 - เอกสารนี้ AI ร่างจากประวัติ chat แล้วผมเติมข้อมูลและตรวจว่าตรงกับที่ทำจริง
@@ -17,7 +17,7 @@
 
 | # | ตัวอย่าง prompt | AI ให้อะไร | ผมนำไปใช้อย่างไร |
 |---|---|---|---|
-| 0 | (ตอนเริ่มโปรเจกต์) ขอให้ช่วยวางแผนงานและแนวทางการทำ schema และ seed | - แผนงานจนถึงวันส่ง<br>- แนวทางการออกแบบ schema (ตาราง `users`, `equipment`, `borrow_records` พร้อม constraint ตาม brief) และ seed<br>- ข้อเสนอสำหรับส่วน auth/equipment: ส่ง `role` ตอน register → 400, `JWT_EXPIRES_IN=1h`, เขียน validation เองไม่ใช้ library<br>- แนวทาง concurrency สำหรับส่วนยืม/คืน: ยืมและตัด stock ใน transaction เดียว, ล็อกแถว user ด้วย `SELECT ... FOR UPDATE` ก่อนนับรายการที่ยืม, ตัด stock ด้วย `UPDATE ... WHERE available_qty > 0`, คืนด้วย `UPDATE ... WHERE status = 'borrowed'` | - ใช้เป็นแนวทางในการทำ schema และ seed ส่วน ER diagram ตรวจสอบและแก้ไขเอง<br>- auth/equipment: ใช้ทั้ง 3 ข้อ (`role` → 400, token 1 ชั่วโมง, validation เขียนเอง)<br>- ยืม/คืน: ปรับจากที่เสนอ ใช้ transaction เดียวและล็อกแถว user ตามที่เสนอ แต่ฝั่ง equipment และการคืน เปลี่ยนเป็น `SELECT ... FOR UPDATE` แล้วเช็คค่าก่อน `UPDATE` แทน `UPDATE` แบบมีเงื่อนไข |
+| 0 | (ตอนเริ่มโปรเจกต์) ขอให้ช่วยวางแผนงานและแนวทางการทำ schema และ seed | - แผนงานจนถึงวันส่ง<br>- แนวทางการออกแบบ schema (ตาราง `users`, `equipment`, `borrow_records` พร้อม constraint ตาม brief) และ seed<br>- ข้อเสนอสำหรับส่วน auth/equipment: ส่ง `role` ตอน register → 400, `JWT_EXPIRES_IN=1h`, เขียน validation เองไม่ใช้ library<br>- แนวทาง concurrency สำหรับส่วนยืม/คืน: ยืมและตัด stock ใน transaction เดียว, ล็อกแถว user ด้วย `SELECT ... FOR UPDATE` ก่อนนับรายการที่ยืม, ตัด stock ด้วย `UPDATE ... WHERE available_qty > 0`, คืนด้วย `UPDATE ... WHERE status = 'borrowed'` | - ใช้เป็นแนวทางในการทำ schema และ seed ส่วน ER diagram ให้ AI เขียนเป็น Mermaid แล้วผมตรวจว่าตรงกับ schema<br>- auth/equipment: ใช้ทั้ง 3 ข้อ (`role` → 400, token 1 ชั่วโมง, validation เขียนเอง)<br>- ยืม/คืน: ปรับจากที่เสนอ ใช้ transaction เดียวและล็อกแถว user ตามที่เสนอ แต่ฝั่ง equipment และการคืน เปลี่ยนเป็น `SELECT ... FOR UPDATE` แล้วเช็คค่าก่อน `UPDATE` แทน `UPDATE` แบบมีเงื่อนไข |
 | 1 | "ทำระบบ Auth เส้น login และ register มาแล้ว อยากรู้ว่าเขียนอะไรผิดพลาดไหม ผลการทดสอบสำเร็จทั้ง 400 201 409 401" | รีวิวโค้ด ไม่พบบั๊กที่ผิด brief มีข้อเสนอ: หยุด server เมื่อไม่มี `JWT_SECRET`, bcrypt ใช้แค่ 72 byte แรกของรหัสผ่าน, login ตอบเร็วกว่าเมื่อเป็นอีเมลที่ไม่มีในระบบ, body เกิน 100kb ได้ 500 แทน 413 | ไม่ได้แก้โค้ด เขียนเป็นข้อจำกัดไว้ใน README หัวข้อ "Known limitations" |
 | 2 | "ระหว่างการใช้ argon2 กับ bcrypt ต่างกันอย่างไร" | ตารางเปรียบเทียบ (memory-hard, ขีดจำกัด 72 byte, รูปแบบ hash, ลำดับ argument ของ `compare` กับ `verify` ที่สลับกัน) | ใช้ bcrypt ต่อ (ใช้อยู่แล้วใน seed, register และ login และ brief อนุญาตทั้งสองแบบ) |
 | 3 | "`/^[^\s@]+@[^\s@]+\.[^\s@]+$/` เขียนอะไรผิดไหม ถ้าผิด ผิดที่จุดไหน" และ "มีแหล่งอ้างอิงของ regex ที่ดีไหม" | อธิบายทีละส่วน ยกตัวอย่างอีเมลที่ผ่านทั้งที่ไม่ควรผ่าน (`a@b..c`, `a@.b.c`) และแหล่งอ้างอิง: WHATWG HTML "valid e-mail address", RFC 5322, RFC 5321, OWASP Input Validation Cheat Sheet, MDN | เปลี่ยน regex เป็น `/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/` (commit `c06c593`) และเพิ่มเทสต์สำหรับ `a@b..c`, `a@.b.c`, `a@b` |
@@ -27,7 +27,7 @@
 | 7 | "ถ้าลบ FOR UPDATE ออก แต่ละเทสต์ concurrency จะได้ผลอะไร และเทสต์แบบนี้พิสูจน์ได้แน่นอนไหมว่าไม่มี race condition" | อธิบายผลของ lock แต่ละตัว เทสต์ limit ของ user คนเดียวยังผ่านได้แม้ไม่มี lock ของ user (เพราะ lock ของอุปกรณ์บังไว้) และการที่เทสต์ผ่านไม่ได้พิสูจน์ว่าไม่มี race | เลือกแก้เทสต์ แล้วสั่งให้ AI แก้:<br>- เทสต์ limit: ยืมอุปกรณ์ 10 ชิ้นที่ต่างกันพร้อมกัน ให้เหลือแค่ lock ของ user ที่กันไว้ได้<br>- เทสต์ stock: เพิ่มจาก 2 คนเป็น 10 คนที่แย่งของชิ้นเดียวกัน<br>- ระหว่างตรวจพบว่าถ้าส่ง `app` ให้ supertest ตรงๆ request จะไม่ชนกันจริง จึงแก้ 2 จุด: ใช้ server ที่ listen ค้างไว้ตัวเดียว และเพิ่ม `warmUpPool()` เปิด connection รอไว้ก่อนยิง<br>- README: เพิ่มข้อจำกัดว่าเทสต์พิสูจน์ไม่ได้ 100% ในหัวข้อ "Known limitations" |
 | 8 | ขอให้ช่วยเขียน README | ร่างข้อความ README (การติดตั้ง, Assumptions, API summary, Testing ฯลฯ) | ผมตรวจทุกข้อความที่ AI เขียนว่าตรงกับโค้ดและผลที่รันได้จริง |
 | 9 | "ช่วยเช็คว่า README ลืมอธิบายเรื่องอะไรตกหล่นไหม" (เช็ค 2 รอบ) | รอบแรก: รายการสิ่งที่ขาด เช่น ลิงก์ไป AI disclosure, กฎเรื่องอีเมล, ข้อยกเว้นของลำดับการเช็ค 401/400, หัวข้อ Known limitations<br>รอบสอง: ข้อความ 2 จุดที่ไม่ตรงกับโค้ดหลังแก้เทสต์ (เรื่อง supertest เปิด port และการใช้ DB ร่วมกัน) และเรื่องเล็กอีก 2 จุด | รอบแรก: สั่งให้ AI เพิ่มส่วนที่ขาดใน README แล้วตรวจข้อความก่อน commit<br>รอบสอง: ตรวจรายการแล้วสั่งให้ AI แก้ 4 จุด (หัวข้อ Testing, Project structure, บรรทัด PORT) แล้วตรวจข้อความก่อน commit |
-| 10 | ขอให้ตรวจ logic ของโค้ดที่เขียนเองใน `src/` (auth, equipment, borrows, middleware, app) | ชี้จุดที่ logic ผิดปกติ และปรับแก้ | เขียนโค้ดเองทั้งหมด แล้วตรวจสิ่งที่ AI ปรับด้วยการรัน `npm test` และทดสอบด้วย Postman เช่น โค้ด 401 ใน `src/routes/borrows.js` ผมแก้เอง แล้วให้ AI ตรวจ |
+| 10 | ให้ AI เขียนโค้ดใน `src/` (auth, equipment, borrows, middleware, app) ตามแนวทางที่ผมเลือก | โค้ดของแต่ละส่วน | อ่านโค้ดเอง ตรวจด้วย `npm test` และ Postman และแก้บางส่วนเอง เช่น โค้ด 401 ใน `src/routes/borrows.js` และ `pool.on('error')` ใน `src/db.js` |
 
 ## ตรวจสอบผลจาก AI อย่างไร
 
