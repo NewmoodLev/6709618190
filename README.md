@@ -53,7 +53,7 @@ Built with Node.js, Express 5 and PostgreSQL.
    npm start       # normal start
    ```
 
-   The API runs on `http://localhost:3000` (or the `PORT` in `.env`).
+   The API runs on `http://localhost:3000` (or the `PORT` in `.env`). If `JWT_SECRET` or `DATABASE_URL` is not set, the server does not start and prints which variable is missing.
 
 6. Run the tests
 
@@ -122,6 +122,7 @@ AI_DISCLOSURE.md         how AI was used
 - **Email:** trimmed and changed to lower case on register and login, so `Member1@LabLend.local` is the same account as `member1@lablend.local` (register gets 409, login works). Format check: `/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/` and max 255 characters. The domain must have at least one dot and no empty parts, so `a@b`, `a@b..c` and `a@.b.c` are 400. A full RFC 5322 check is not done; this follows the OWASP advice to do a simple format check with a length limit.
 - **Login:** a wrong email and a wrong password return the same message.
 - **Login rate limit:** at most 10 failed logins (a 400 or 401 response from POST /auth/login) per 15 minutes per IP. Successful logins are not counted. After that, every login from that IP, even with the right password, gets 429 until the 15 minutes are over. The count is kept in memory, so restarting the server resets it. Only POST /auth/login is limited.
+- **Response headers:** the `X-Powered-By: Express` header is turned off (`app.disable('x-powered-by')`), so responses do not show which framework the API uses.
 
 ## Concurrent requests
 
@@ -135,6 +136,7 @@ Each borrow and return runs in one transaction and uses row locks (`SELECT ... F
 
 - bcrypt only uses the first 72 bytes of a password.
 - There is no logout: a token stays valid until it expires, unless the user is deleted.
+- The login rate limit counts by IP in the memory of one server. With more than one server each one counts on its own (a shared store such as Redis would be needed), and behind a proxy Express must be told to trust it (`app.set('trust proxy', ...)`), otherwise every user is seen as the proxy's IP.
 - The concurrency tests send real overlapping requests, but a passing test cannot prove 100% that there is no race condition. The row locks and the CHECK constraint are what protect the data.
 
 ## ER Diagram
@@ -181,13 +183,13 @@ Every error response has the form `{ "error": "message" }`.
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
 | POST | /auth/register | anyone | 201 | 400, 409 |
-| POST | /auth/login | anyone | 200 | 400, 401 |
+| POST | /auth/login | anyone | 200 | 400, 401, 429 |
 | GET | /equipment | logged in | 200 | 400, 401 |
 | POST | /equipment | admin | 201 | 400, 401, 403 |
 | POST | /borrows | member, admin | 201 | 400, 401, 404, 409 |
 | PATCH | /borrows/:id/return | owner or admin | 200 | 400, 401, 403, 404, 409 |
 
-Any other path returns `404 { "error": "Not found" }`. A body that is not valid JSON returns `400 { "error": "Invalid JSON body" }`. A JSON body larger than 100kb returns `413 { "error": "Request body too large" }`. Server errors return `500 { "error": "Internal server error" }` without a stack trace.
+Any other path returns `404 { "error": "Not found" }`. A body that is not valid JSON returns `400 { "error": "Invalid JSON body" }`. A JSON body larger than 100kb returns `413 { "error": "Request body too large" }`. Server errors return `500 { "error": "Internal server error" }` without a stack trace. On every protected endpoint, a token of a user that no longer exists gets `401 { "error": "Invalid or expired token" }`.
 
 ### POST /auth/register
 
@@ -328,6 +330,7 @@ Tests use the Node.js built-in test runner (`node:test`) with `supertest`. `auth
 - Each test checks the status code, the response body and the data in the database (e.g. `available_qty` and `borrow_records` after borrow and return).
 - Most borrow and return tests make their own user (`createMember`) and equipment (`createEquipment`). Case 1, case 2, case 9 and the admin limit test use the seed accounts and equipment, but each of them uses a different user or item, so they do not affect each other.
 - `due_date` is calculated from today in Bangkok time, so the tests do not break on another day.
+- The rate limit test is the last test in `auth.test.js`. Each test file runs in its own process, so the in-memory login counter starts from zero in every file and every run.
 - Concurrency tests send requests at the same time with `Promise.all` to one running server, after opening the DB connections first, so the requests really overlap:
   - 10 users borrow an item with stock 1: one 201, nine 409, stock 0
   - one user sends 10 borrows of different items: only 3 succeed
