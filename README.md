@@ -135,7 +135,6 @@ Each borrow and return runs in one transaction and uses row locks (`SELECT ... F
 
 - bcrypt only uses the first 72 bytes of a password.
 - There is no logout: a token stays valid until it expires, unless the user is deleted.
-- If `JWT_SECRET` is not set, the server still starts but login returns 500.
 - The concurrency tests send real overlapping requests, but a passing test cannot prove 100% that there is no race condition. The row locks and the CHECK constraint are what protect the data.
 
 ## ER Diagram
