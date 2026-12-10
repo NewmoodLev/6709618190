@@ -115,3 +115,16 @@ test('login with a body larger than 100kb -> 413', async () => {
   assert.strictEqual(res.status, 413);
   assert.strictEqual(res.body.error, 'Request body too large');
 });
+
+test('more than 10 failed logins -> 429, even with the right password', async () => {
+  let res;
+  for (let i = 0; i < 11; i++) {
+    res = await request(app).post('/auth/login').send({ email: 'member1@lablend.local', password: 'wrongpassword' });
+  }
+
+  assert.strictEqual(res.status, 429);
+  assert.strictEqual(res.body.error, 'Too many login attempts, try again later');
+
+  const rightPassword = await request(app).post('/auth/login').send({ email: 'member1@lablend.local', password: 'member1234' });
+  assert.strictEqual(rightPassword.status, 429);
+});

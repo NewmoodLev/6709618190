@@ -121,6 +121,7 @@ AI_DISCLOSURE.md         how AI was used
 - **GET /equipment filters:** `available=true` means `available_qty > 0`, `available=false` means `available_qty = 0`, any other value is 400. With more than one filter, all of them must match.
 - **Email:** trimmed and changed to lower case on register and login, so `Member1@LabLend.local` is the same account as `member1@lablend.local` (register gets 409, login works). Format check: `/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/` and max 255 characters. The domain must have at least one dot and no empty parts, so `a@b`, `a@b..c` and `a@.b.c` are 400. A full RFC 5322 check is not done; this follows the OWASP advice to do a simple format check with a length limit.
 - **Login:** a wrong email and a wrong password return the same message.
+- **Login rate limit:** at most 10 failed logins (a 400 or 401 response from POST /auth/login) per 15 minutes per IP. Successful logins are not counted. After that, every login from that IP, even with the right password, gets 429 until the 15 minutes are over. The count is kept in memory, so restarting the server resets it. Only POST /auth/login is limited.
 
 ## Concurrent requests
 
@@ -229,6 +230,7 @@ Response 200
 |---|---|---|
 | 400 | email or password missing | `Email and password are required` |
 | 401 | wrong email or wrong password | `Invalid email or password` |
+| 429 | more than 10 failed logins from the same IP in 15 minutes | `Too many login attempts, try again later` |
 
 ### GET /equipment
 

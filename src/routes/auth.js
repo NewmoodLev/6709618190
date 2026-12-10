@@ -1,6 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
 const pool = require('../db');
 
 const router = express.Router();
@@ -9,6 +10,14 @@ const emailPattern = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 // Used when the email is not found, so login takes about the same time either way
 const dummyHash = bcrypt.hashSync('not-a-real-password', 10);
+
+// Max 10 failed logins per 15 minutes per IP (successful logins are not counted)
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  message: { error: 'Too many login attempts, try again later' },
+});
 
 router.post('/register', async (req, res) => {
   const body = req.body || {};
@@ -47,7 +56,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
   const { email, password } = req.body || {};
 
   if (typeof email !== 'string' || email.trim() === '' || typeof password !== 'string' || password === '') {
